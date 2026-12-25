@@ -1,2 +1,5 @@
 include
 libs
+
+# lychee, the link checker of the docs tier, keeps its cache beside what it checks
+.lycheecache

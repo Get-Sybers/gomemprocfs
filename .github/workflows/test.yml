@@ -1,3 +1,4 @@
+---
 name: Test
 
 # The MemProcFS integration tests: the native library plus a real memory dump
@@ -9,7 +10,8 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -33,7 +35,8 @@ jobs:
         id: get-versions
         run: |
           # the last 3 non-draft, non-prerelease tags
-          VERSIONS=$(curl -sfL https://api.github.com/repos/ufrisk/MemProcFS/releases | jq -c '[.[] | select(.prerelease==false and .draft==false) | .tag_name] | .[0:3]')
+          VERSIONS=$(curl -sfL https://api.github.com/repos/ufrisk/MemProcFS/releases \
+            | jq -c '[.[] | select(.prerelease==false and .draft==false) | .tag_name] | .[0:3]')
           echo "versions=$VERSIONS" >> "$GITHUB_OUTPUT"
 
       - name: Generate the dump cache key

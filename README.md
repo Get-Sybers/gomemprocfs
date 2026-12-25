@@ -16,10 +16,10 @@ Go bindings for [MemProcFS](https://github.com/ufrisk/MemProcFS), providing live
 This library wraps the native `vmmdll` shared library using [purego](https://github.com/ebitengine/purego). The native libraries must be present on the system:
 
 | Platform | Libraries needed |
-|----------|-----------------|
-| macOS    | `vmm.dylib`, `leechcore.dylib` |
-| Windows  | `vmm.dll`, `leechcore.dll` |
-| Linux    | `vmm.so`, `leechcore.so` |
+| --- | --- |
+| macOS | `vmm.dylib`, `leechcore.dylib` |
+| Windows | `vmm.dll`, `leechcore.dll` |
+| Linux | `vmm.so`, `leechcore.so` |
 
 Download the native libraries from the [MemProcFS releases page](https://github.com/ufrisk/MemProcFS/releases) and place them in a directory accessible at runtime (e.g. next to the binary, or in `libs/`).
 
@@ -101,7 +101,7 @@ data, _ := scatter.Read(0x7FF000000000, 0x100)
 ## Initialization options
 
 | Option | Description |
-|--------|-------------|
+| -------- | ------------- |
 | `WithDevice(path)` | Target device or file path |
 | `WithDeviceFPGA()` | Use FPGA hardware target |
 | `WithRemote(dsn)` | Connect to a remote LeechAgent |
