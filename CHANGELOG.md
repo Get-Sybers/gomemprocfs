@@ -46,6 +46,11 @@ All notable changes are documented here, following
   argument (the gate's `ineffassign` finding). Both now return the error.
 - gofmt on nine files; a test variable's dead initial value; comment
   spellings.
+- **`scripts/go-conform.sh` could skip the `go generate` drift check.** It tested for a directive
+  with a pipe that ended in `grep -q`, which under `pipefail` is a race: a module with a directive
+  could be taken for one without. The files are listed first now and the list is tested.
+  `scripts/structlint.sh` reads `go.mod`'s JSON from a here-string for the same reason. shellcheck
+  0.12 reports both, and the weekly pin raise brings that version.
 
 ## [0.2.0] - 2026-10-04
 
