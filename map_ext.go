@@ -145,6 +145,7 @@ type pfnListInternal struct {
 	Version uint32
 	_       [5]uint32
 	CMap    uint32
+	_       uint32 // padding: the entries are aligned to 8 bytes
 	// FAM: pfnEntryInternal[]
 }
 
@@ -166,6 +167,20 @@ type PfnList struct {
 	Entries []PfnEntry
 }
 
+// convertPfnEntry converts an internal PFN entry to the public PfnEntry type.
+func convertPfnEntry(e *pfnEntryInternal) PfnEntry {
+	return PfnEntry{
+		Pfn:            e.DwPfn,
+		TypeExtended:   PfnTypeExtended(e.TpExtended),
+		Pid:            e.AddressRaw[0],
+		Va:             e.AddressVa,
+		VaPte:          e.VaPte,
+		OriginalPte:    e.OriginalPte,
+		Type:           PfnType((e.U3 >> 16) & 0x7), // PageLocation = bits 18:16
+		ReferenceCount: uint16(e.U3),
+	}
+}
+
 // GetPfnList retrieves Page Frame Number information for the supplied PFNs.
 // flags: PfnFlagNormal (0) for basic info, PfnFlagExtended (1) for full extended info.
 func (vmm *Vmm) GetPfnList(pfns []uint32, flags PfnFlag) (*PfnList, error) {
@@ -184,17 +199,8 @@ func (vmm *Vmm) GetPfnList(pfns []uint32, flags PfnFlag) (*PfnList, error) {
 		Count:   pMap.CMap,
 		Entries: make([]PfnEntry, count),
 	}
-	for i, e := range entries {
-		result.Entries[i] = PfnEntry{
-			Pfn:            e.DwPfn,
-			TypeExtended:   PfnTypeExtended(e.TpExtended),
-			Pid:            e.AddressRaw[0],
-			Va:             e.AddressVa,
-			VaPte:          e.VaPte,
-			OriginalPte:    e.OriginalPte,
-			Type:           PfnType((e.U3 >> 16) & 0x7), // PageLocation = bits 18:16
-			ReferenceCount: uint16(e.U3),
-		}
+	for i := range entries {
+		result.Entries[i] = convertPfnEntry(&entries[i])
 	}
 	return result, nil
 }
@@ -229,7 +235,7 @@ type vmEntryInternal struct {
 // vmListInternal mirrors VMMDLL_MAP_VM.
 type vmListInternal struct {
 	Version     uint32
-	_           uint32
+	_           [5]uint32
 	PbMultiText uintptr
 	CbMultiText uint32
 	CMap        uint32

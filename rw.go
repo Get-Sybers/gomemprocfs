@@ -30,6 +30,9 @@ func (vmm *Vmm) MemVirt2Phys(pid uint32, va uint64) (uint64, error) {
 // Use pid = 0xFFFFFFFF (PidProcessWithKernelMemory) for kernel/physical reads.
 // Returns an error if any byte in the range is unreadable; use MemReadEx for partial reads.
 func (vmm *Vmm) MemRead(pid uint32, addr uint64, size uint32) ([]byte, error) {
+	if size == 0 {
+		return nil, nil
+	}
 	buffer := make([]byte, size)
 	success := vmmMemRead(vmm.vmmHandle, pid, addr, unsafe.Pointer(&buffer[0]), size)
 	if !success {
@@ -41,6 +44,9 @@ func (vmm *Vmm) MemRead(pid uint32, addr uint64, size uint32) ([]byte, error) {
 // MemReadEx reads memory with optional flags and reports the actual bytes read.
 // NB: may return success even if fewer than size bytes were read — check bytesRead.
 func (vmm *Vmm) MemReadEx(pid uint32, addr uint64, size uint32, flags MemFlag) ([]byte, uint32, error) {
+	if size == 0 {
+		return nil, 0, nil
+	}
 	buf := make([]byte, size)
 	var cbRead uint32
 	if !vmmMemReadEx(vmm.vmmHandle, pid, addr, unsafe.Pointer(&buf[0]), size, &cbRead, uint64(flags)) {

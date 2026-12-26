@@ -28,6 +28,24 @@ func TestMemVirt2Phys(t *testing.T) {
 	t.Logf("PEB 0x%X -> PA 0x%X", info.Win.PEB, pa)
 }
 
+// A length often comes out of the image, where a string may be empty. Nothing is
+// read then, and the library is not asked.
+func TestReadsOfNothing(t *testing.T) {
+	vmm, scatter := &Vmm{}, &ScatterHandle{}
+	if b, err := vmm.MemRead(4, 0x1000, 0); len(b) != 0 || err != nil {
+		t.Errorf("MemRead = %v, %v", b, err)
+	}
+	if b, n, err := vmm.MemReadEx(4, 0x1000, 0, MemFlagNone); len(b) != 0 || n != 0 || err != nil {
+		t.Errorf("MemReadEx = %v, %d, %v", b, n, err)
+	}
+	if b, err := vmm.VmMemRead(&VmEntry{}, 0x1000, 0); len(b) != 0 || err != nil {
+		t.Errorf("VmMemRead = %v, %v", b, err)
+	}
+	if b, err := scatter.Read(0x1000, 0); len(b) != 0 || err != nil {
+		t.Errorf("ScatterHandle.Read = %v, %v", b, err)
+	}
+}
+
 func TestMemRead(t *testing.T) {
 	vmm := setupVmm(t)
 	defer vmm.Close()
