@@ -6,6 +6,54 @@ All notable changes are documented here, following
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Fuzz tests and a comparison with the library's own header found that several answers of
+MemProcFS were read from the wrong place. **Whoever uses the constants for process strings
+or module types has to look at "Changed".**
+
+### Added
+
+- **The practices of the [OpenSSF](https://openssf.org/).** Its Scorecard runs every
+  week and shows what it finds under *Security, Code scanning*. `SECURITY.md` says by
+  when a report is answered, and GitHub's form for a private report is switched on. The
+  scan reads a clone, because GitHub's archive of this repository leaves out `.github/`.
+- **Fuzz tests for what comes back from the library**: C strings and fields of fixed
+  size, the entries behind a list's header, and the conversion of processes, modules,
+  VADs, handles, imports and PFNs, each member of which is checked against the place
+  that `vmmdll.h` gives it. A test holds the layout of every other structure to the
+  header too. All of them run without the library.
+- `ModuleTypeNotLinked` and `ModuleTypeInjected`, which the library has as well.
+
+### Changed
+
+- **Breaking: the constants have the library's numbers.**
+  `ProcessInformationOptStringPathKernel`, `…PathUserImage` and `…Cmdline` are 1, 2 and
+  3, `ModuleTypeNormal` and `ModuleTypeData` are 0 and 1. `ModuleTypeUnknown` is gone,
+  as the library has no such type. The header has had these numbers since MemProcFS 5.0.
+  Whoever asked for `…PathUserImage` was given the kernel's path, and has to ask for
+  `…PathKernel` to go on getting it: a process that has ended may have no other.
+
+### Fixed
+
+- **A registry value with a name of 512 bytes or more ended the program.**
+  `GetRegistryValues` panicked on it, and whoever can write to a registry can make one.
+  `GetRegistrySubKeys` ended at a key with such a name and left out those behind it.
+- The names of registry keys and values had their terminating null at the end, so
+  comparing one with a name never matched.
+- **`GetProcessInfoString` never gave a command line**, and gave the kernel's path for
+  the user's image path and the other way round.
+- `GetPfnList` read every entry from four bytes too early, and `GetVMList` never found a
+  virtual machine: the headers of both lists were too short here.
+- `IatThunk.Hint` was always 0.
+- `Module.Type` was one off: a normal module was `ModuleTypeUnknown`.
+- `ProcessInfo.Name`, `NameLong` and the names of hives ended with their field and not
+  with their null, so what was left over behind it was part of the name.
+- `Module.IsWow64` and `IatThunk.Is32Bit` could be neither true nor false when the
+  library's number for true was not 1.
+- `MemRead`, `MemReadEx`, `VmMemRead` and `ScatterHandle.Read` panicked when asked for 0
+  bytes. They give none.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added

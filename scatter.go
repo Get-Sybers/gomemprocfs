@@ -65,6 +65,9 @@ func (h *ScatterHandle) ExecuteRead() error {
 // Read retrieves data for a range previously registered with Prepare.
 // Must be called after Execute or ExecuteRead.
 func (h *ScatterHandle) Read(va uint64, cb uint32) ([]byte, error) {
+	if cb == 0 {
+		return nil, nil
+	}
 	buf := make([]byte, cb)
 	var cbRead uint32
 	if !vmmScatterRead(h.handle, va, cb, unsafe.Pointer(&buf[0]), &cbRead) {

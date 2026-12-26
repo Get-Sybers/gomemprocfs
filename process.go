@@ -1,7 +1,6 @@
 package memprocfs
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"unsafe"
@@ -40,12 +39,19 @@ type ProcessIntegrityLevel uint32
 
 type ProcessInfoStringOptions uint32
 
+// The strings that the library has for a process, by its own numbers
+// (VMMDLL_PROCESS_INFORMATION_OPT_STRING_*): they are no flags. The user's image path
+// and the command line are read from the process's own memory: a process that has ended
+// may have neither, but the kernel's path.
 const (
-	ProcessInformationOptStringPathUserImage ProcessInfoStringOptions = 0x1
-	ProcessInformationOptStringPathKernel    ProcessInfoStringOptions = 0x2
-	ProcessInformationOptStringCmdline       ProcessInfoStringOptions = 0x4
-	ProcessInformationOptStringSID           ProcessInfoStringOptions = 0x8
-	ProcessInformationOptStringSystemRoot    ProcessInfoStringOptions = 0x10
+	ProcessInformationOptStringPathKernel    ProcessInfoStringOptions = 1
+	ProcessInformationOptStringPathUserImage ProcessInfoStringOptions = 2
+	ProcessInformationOptStringCmdline       ProcessInfoStringOptions = 3
+
+	// The library has none of these two: asking for one is an error. The SID is in
+	// ProcessInfo.Win.SIDRaw.
+	ProcessInformationOptStringSID        ProcessInfoStringOptions = 0x8
+	ProcessInformationOptStringSystemRoot ProcessInfoStringOptions = 0x10
 )
 
 // WinProcessInfo mirrors the nested 'win' struct from VMMDLL_PROCESS_INFORMATION
@@ -85,9 +91,10 @@ type ProcessInfo struct {
 type ModuleType uint32
 
 const (
-	ModuleTypeUnknown ModuleType = 0
-	ModuleTypeNormal  ModuleType = 1
-	ModuleTypeData    ModuleType = 2
+	ModuleTypeNormal    ModuleType = 0
+	ModuleTypeData      ModuleType = 1
+	ModuleTypeNotLinked ModuleType = 2
+	ModuleTypeInjected  ModuleType = 3
 )
 
 // ModuleDebugInfo contains PDB debug information for a module.
@@ -142,7 +149,7 @@ type moduleEntryInternal struct {
 	VaBase         uint64
 	VaEntry        uint64
 	CbImageSize    uint32
-	FWoW64         bool
+	FWoW64         uint32 // BOOL
 	UszText        uintptr
 	_              [2]uint32 // _Reserved3, _Reserved4
 	UszFullName    uintptr
@@ -384,12 +391,12 @@ type handleListInternal struct {
 
 // Name returns the process name as a Go string.
 func (pi *ProcessInfo) Name() string {
-	return string(bytes.TrimRight(pi.NameRaw[:], "\x00"))
+	return ffi.ByteSliceToString(pi.NameRaw[:])
 }
 
 // NameLong returns the long process name as a Go string.
 func (pi *ProcessInfo) NameLong() string {
-	return string(bytes.TrimRight(pi.NameLongRaw[:], "\x00"))
+	return ffi.ByteSliceToString(pi.NameLongRaw[:])
 }
 
 // GetPidList returns the PIDs of all currently running processes.
@@ -502,7 +509,7 @@ func convertModuleEntry(entry *moduleEntryInternal) Module {
 		BaseAddress:  entry.VaBase,
 		EntryPoint:   entry.VaEntry,
 		ImageSize:    entry.CbImageSize,
-		IsWow64:      entry.FWoW64,
+		IsWow64:      entry.FWoW64 != 0,
 		Name:         ffi.CStringToGo(entry.UszText),
 		FullName:     ffi.CStringToGo(entry.UszFullName),
 		Type:         entry.Tp,
@@ -563,6 +570,34 @@ func (vmm *Vmm) GetModuleList(pid uint32, flags ModuleFlag) (*ModuleList, error)
 	return result, nil
 }
 
+// convertVadEntry converts an internal VAD entry to the public Vad type.
+func convertVadEntry(entry *vadEntryInternal) Vad {
+	return Vad{
+		Start:            entry.VaStart,
+		End:              entry.VaEnd,
+		VadAddress:       entry.VaVad,
+		VadType:          entry.Dw0 & 0x7,
+		Protection:       (entry.Dw0 >> 3) & 0x1F,
+		IsImage:          (entry.Dw0>>8)&1 != 0,
+		IsFile:           (entry.Dw0>>9)&1 != 0,
+		IsPageFile:       (entry.Dw0>>10)&1 != 0,
+		IsPrivateMemory:  (entry.Dw0>>11)&1 != 0,
+		IsTeb:            (entry.Dw0>>12)&1 != 0,
+		IsStack:          (entry.Dw0>>13)&1 != 0,
+		HeapNum:          (entry.Dw0 >> 16) & 0x7F,
+		IsHeap:           (entry.Dw0>>23)&1 != 0,
+		CommitCharge:     entry.Dw1 & 0x7FFFFFFF,
+		IsCommitted:      (entry.Dw1>>31)&1 != 0,
+		PrototypePteSize: entry.CbPrototypePte,
+		PrototypePte:     entry.VaPrototypePte,
+		Subsection:       entry.VaSubsection,
+		Text:             ffi.CStringToGo(entry.UszText),
+		FileObject:       entry.VaFileObject,
+		VadExPages:       entry.CVadExPages,
+		VadExPagesBase:   entry.CVadExPagesBase,
+	}
+}
+
 // GetVadList returns the Virtual Address Descriptor entries for process pid.
 // If identifyModules is true, vmmdll will attempt to resolve module names for each VAD region.
 func (vmm *Vmm) GetVadList(pid uint32, identifyModules bool) (*VadList, error) {
@@ -585,31 +620,8 @@ func (vmm *Vmm) GetVadList(pid uint32, identifyModules bool) (*VadList, error) {
 		Vads:      make([]Vad, len(internalEntries)),
 	}
 
-	for i, entry := range internalEntries {
-		result.Vads[i] = Vad{
-			Start:            entry.VaStart,
-			End:              entry.VaEnd,
-			VadAddress:       entry.VaVad,
-			VadType:          entry.Dw0 & 0x7,
-			Protection:       (entry.Dw0 >> 3) & 0x1F,
-			IsImage:          (entry.Dw0>>8)&1 != 0,
-			IsFile:           (entry.Dw0>>9)&1 != 0,
-			IsPageFile:       (entry.Dw0>>10)&1 != 0,
-			IsPrivateMemory:  (entry.Dw0>>11)&1 != 0,
-			IsTeb:            (entry.Dw0>>12)&1 != 0,
-			IsStack:          (entry.Dw0>>13)&1 != 0,
-			HeapNum:          (entry.Dw0 >> 16) & 0x7F,
-			IsHeap:           (entry.Dw0>>23)&1 != 0,
-			CommitCharge:     entry.Dw1 & 0x7FFFFFFF,
-			IsCommitted:      (entry.Dw1>>31)&1 != 0,
-			PrototypePteSize: entry.CbPrototypePte,
-			PrototypePte:     entry.VaPrototypePte,
-			Subsection:       entry.VaSubsection,
-			Text:             ffi.CStringToGo(entry.UszText),
-			FileObject:       entry.VaFileObject,
-			VadExPages:       entry.CVadExPages,
-			VadExPagesBase:   entry.CVadExPagesBase,
-		}
+	for i := range internalEntries {
+		result.Vads[i] = convertVadEntry(&internalEntries[i])
 	}
 
 	return result, nil
@@ -758,6 +770,24 @@ func (vmm *Vmm) GetEatList(pid uint32, moduleName string) (*EatList, error) {
 	}, nil
 }
 
+// convertHandleEntry converts an internal handle entry to the public Handle type.
+func convertHandleEntry(entry *handleEntryInternal) Handle {
+	return Handle{
+		Object:             entry.VaObject,
+		Handle:             entry.DwHandle,
+		GrantedAccess:      entry.AccessAndType & 0xFFFFFF, // Lower 24 bits
+		TypeIndex:          entry.AccessAndType >> 24,      // Upper 8 bits
+		HandleCount:        entry.QwHandleCount,
+		PointerCount:       entry.QwPointerCount,
+		ObjectCreateInfo:   entry.VaObjectCreateInfo,
+		SecurityDescriptor: entry.VaSecurityDescriptor,
+		Text:               ffi.CStringToGo(entry.UszText),
+		PID:                entry.DwPID,
+		PoolTag:            entry.DwPoolTag,
+		Type:               ffi.CStringToGo(entry.UszType),
+	}
+}
+
 // GetHandleList returns all open kernel handles for process pid.
 func (vmm *Vmm) GetHandleList(pid uint32) (*HandleList, error) {
 	var handleListPtr *handleListInternal
@@ -778,21 +808,8 @@ func (vmm *Vmm) GetHandleList(pid uint32) (*HandleList, error) {
 		Handles:   make([]Handle, len(internalEntries)),
 	}
 
-	for i, entry := range internalEntries {
-		result.Handles[i] = Handle{
-			Object:             entry.VaObject,
-			Handle:             entry.DwHandle,
-			GrantedAccess:      entry.AccessAndType & 0xFFFFFF, // Lower 24 bits
-			TypeIndex:          entry.AccessAndType >> 24,      // Upper 8 bits
-			HandleCount:        entry.QwHandleCount,
-			PointerCount:       entry.QwPointerCount,
-			ObjectCreateInfo:   entry.VaObjectCreateInfo,
-			SecurityDescriptor: entry.VaSecurityDescriptor,
-			Text:               ffi.CStringToGo(entry.UszText),
-			PID:                entry.DwPID,
-			PoolTag:            entry.DwPoolTag,
-			Type:               ffi.CStringToGo(entry.UszType),
-		}
+	for i := range internalEntries {
+		result.Handles[i] = convertHandleEntry(&internalEntries[i])
 	}
 
 	return result, nil
@@ -827,7 +844,7 @@ type IatList struct {
 
 // iatThunkInternal mirrors the nested Thunk struct in VMMDLL_MAP_IATENTRY.
 type iatThunkInternal struct {
-	F32                   bool
+	F32                   uint32 // BOOL
 	Hint                  uint16
 	_                     uint16 // Reserved1
 	RvaFirstThunk         uint32
@@ -856,6 +873,23 @@ type iatMapInternal struct {
 	// pMap is a flexible array member, handled via pointer arithmetic.
 }
 
+// convertIatEntry converts an internal IAT entry to the public IatEntry type.
+func convertIatEntry(entry *iatEntryInternal) IatEntry {
+	return IatEntry{
+		FunctionAddress: entry.VaFunction,
+		FunctionName:    ffi.CStringToGo(entry.UszFunction),
+		ModuleName:      ffi.CStringToGo(entry.UszModule),
+		Thunk: IatThunk{
+			Is32Bit:               entry.Thunk.F32 != 0,
+			Hint:                  entry.Thunk.Hint,
+			RvaFirstThunk:         entry.Thunk.RvaFirstThunk,
+			RvaOriginalFirstThunk: entry.Thunk.RvaOriginalFirstThunk,
+			RvaNameModule:         entry.Thunk.RvaNameModule,
+			RvaNameFunction:       entry.Thunk.RvaNameFunction,
+		},
+	}
+}
+
 // GetIatList retrieves the Import Address Table (IAT) for a given module in a process.
 // GetIatList returns the Import Address Table for moduleName in process pid.
 func (vmm *Vmm) GetIatList(pid uint32, moduleName string) (*IatList, error) {
@@ -878,20 +912,8 @@ func (vmm *Vmm) GetIatList(pid uint32, moduleName string) (*IatList, error) {
 	entriesInternal := ffi.FAM[iatMapInternal, iatEntryInternal](pIatMap, int(pIatMap.CMap))
 
 	entries := make([]IatEntry, pIatMap.CMap)
-	for i := 0; i < int(pIatMap.CMap); i++ {
-		entries[i] = IatEntry{
-			FunctionAddress: entriesInternal[i].VaFunction,
-			FunctionName:    ffi.CStringToGo(entriesInternal[i].UszFunction),
-			ModuleName:      ffi.CStringToGo(entriesInternal[i].UszModule),
-			Thunk: IatThunk{
-				Is32Bit:               entriesInternal[i].Thunk.F32,
-				Hint:                  entriesInternal[i].Thunk.Hint,
-				RvaFirstThunk:         entriesInternal[i].Thunk.RvaFirstThunk,
-				RvaOriginalFirstThunk: entriesInternal[i].Thunk.RvaOriginalFirstThunk,
-				RvaNameModule:         entriesInternal[i].Thunk.RvaNameModule,
-				RvaNameFunction:       entriesInternal[i].Thunk.RvaNameFunction,
-			},
-		}
+	for i := range entriesInternal {
+		entries[i] = convertIatEntry(&entriesInternal[i])
 	}
 
 	return &IatList{

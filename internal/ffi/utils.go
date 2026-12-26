@@ -1,7 +1,7 @@
 package ffi
 
 import (
-	"strings"
+	"bytes"
 	"unsafe"
 )
 
@@ -24,7 +24,10 @@ func CStringToGo(ptr uintptr) string {
 	return string(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), length))
 }
 
-// ByteSliceToString converts a null-padded byte slice to a Go string.
+// ByteSliceToString converts a C string in a buffer of fixed size to a Go string:
+// it ends at the first null, or with the buffer. What lies behind that null is
+// left over from before.
 func ByteSliceToString(b []byte) string {
-	return strings.TrimRight(string(b), "\x00")
+	text, _, _ := bytes.Cut(b, []byte{0})
+	return string(text)
 }

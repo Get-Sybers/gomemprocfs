@@ -75,10 +75,15 @@ type RegistryValue struct {
 	Data []byte
 }
 
+// nameBufSize is as long as the buffer in which the library itself keeps the name
+// of a key or a value (2 * MAX_PATH). A shorter one is a trap: the enumeration ends
+// at a key whose name does not fit, and for a value the library says how long the
+// name would have been, not what it wrote.
+const nameBufSize = 2 * 260
+
 // GetRegistrySubKeys enumerates all sub-keys of the given registry key path.
 // keyPath examples: "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 func (vmm *Vmm) GetRegistrySubKeys(keyPath string) ([]RegistryKey, error) {
-	const nameBufSize = 512
 	var keys []RegistryKey
 	for index := uint32(0); ; index++ {
 		nameBuf := make([]byte, nameBufSize)
@@ -90,7 +95,7 @@ func (vmm *Vmm) GetRegistrySubKeys(keyPath string) ([]RegistryKey, error) {
 			break
 		}
 		keys = append(keys, RegistryKey{
-			Name:          string(nameBuf[:cchName]),
+			Name:          ffi.ByteSliceToString(nameBuf),
 			LastWriteTime: lastWrite,
 		})
 	}
@@ -99,7 +104,6 @@ func (vmm *Vmm) GetRegistrySubKeys(keyPath string) ([]RegistryKey, error) {
 
 // GetRegistryValues enumerates all values of the given registry key path.
 func (vmm *Vmm) GetRegistryValues(keyPath string) ([]RegistryValue, error) {
-	const nameBufSize = 512
 	var values []RegistryValue
 	for index := uint32(0); ; index++ {
 		nameBuf := make([]byte, nameBufSize)
@@ -122,7 +126,7 @@ func (vmm *Vmm) GetRegistryValues(keyPath string) ([]RegistryValue, error) {
 			data = data[:cbData]
 		}
 		values = append(values, RegistryValue{
-			Name: string(nameBuf[:cchName]),
+			Name: ffi.ByteSliceToString(nameBuf),
 			Type: vType,
 			Data: data,
 		})

@@ -30,6 +30,9 @@ func (vmm *Vmm) VmScatterInitialize(vm *VmEntry) (*ScatterHandle, error) {
 
 // VmMemRead reads cb bytes from guest physical address qwGPA inside the VM.
 func (vmm *Vmm) VmMemRead(vm *VmEntry, qwGPA uint64, cb uint32) ([]byte, error) {
+	if cb == 0 {
+		return nil, nil
+	}
 	buf := make([]byte, cb)
 	if !vmmVmMemRead(vmm.vmmHandle, vm.Handle, qwGPA, unsafe.Pointer(&buf[0]), cb) {
 		return nil, fmt.Errorf("VmMemRead: failed at GPA 0x%x", qwGPA)
