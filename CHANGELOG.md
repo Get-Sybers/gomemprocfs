@@ -6,6 +6,10 @@ All notable changes are documented here, following
 
 ## [Unreleased]
 
+### Changed
+
+- CI calls BalrogsGate v0.8.0 (was v0.5.0).
+
 ## [0.3.0] - 2026-12-26
 
 Fuzz tests and a comparison with the library's own header found that several answers of
