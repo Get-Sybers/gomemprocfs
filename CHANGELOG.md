@@ -6,6 +6,8 @@ All notable changes are documented here, following
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Added
 
 - The conformance gate of the get-sybers standard (DX_DFIR
@@ -19,6 +21,8 @@ All notable changes are documented here, following
 - Repository hygiene: `.editorconfig`, `.gitattributes`, `.shellcheckrc`,
   Dependabot (actions and Go modules, weekly, grouped), `CODEOWNERS`, a
   security policy and a pull-request template.
+- **A release is made from this file.** A version section here, once every check has passed on
+  `main`, is tagged and released by BalrogsGate's release workflow.
 
 ### Changed
 
@@ -38,6 +42,7 @@ All notable changes are documented here, following
 - **The `go` directive is 1.27.5**, the newest Go release, raised from 1.27.1. govulncheck finds
   nothing this module reaches in either; BalrogsGate's Go gate builds, tests and checks with the Go
   that `go.mod` names, so the directive is kept current.
+- CI calls BalrogsGate v0.4.0 (was v0.2.0).
 
 ### Fixed
 
@@ -64,7 +69,8 @@ the git log.
 
 ## [0.1.1] - 2026-03-24
 
-[Unreleased]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Get-Sybers/gomemprocfs/compare/v0.1.1...v0.1.2
